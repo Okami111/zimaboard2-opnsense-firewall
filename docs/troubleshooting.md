@@ -83,6 +83,26 @@ After each change, check again whether connections show as direct.
 
 Consoles want to be reachable by other players, which a default-deny firewall prevents. The same three options as above apply, limited to the console's address. Give the console a DHCP reservation first so the rule always matches the right device.
 
+## Your own domain won't resolve when it points to a Tailscale or private address
+
+Symptom: a name you use for your own services, such as a free dynamic DNS name pointed at a Tailscale address, works on your phone over mobile data, but on the LAN the browser says the name can't be found (`ERR_NAME_NOT_RESOLVED` in Chrome and Edge). Asking the firewall directly gets an answer with no address in it. On Windows, `nslookup` says `No internal type for both IPv4 and IPv6 Addresses (A+AAAA) records available`.
+
+The cause is Unbound's DNS rebinding protection. It removes answers that point a public name at a private address, and Tailscale's `100.64.0.0/10` range counts as private. Many consumer routers pass DNS through without this check, so it can first appear after the switchover. It can also appear weeks later, the first time a device stops using Tailscale's own DNS and asks the firewall instead.
+
+To confirm, from a computer on LAN:
+
+1. `nslookup <your domain> <LAN address>` returns no address.
+2. `nslookup <your domain> 1.1.1.1` returns the Tailscale or private address. If this fails too, the problem is the DNS record itself, not the firewall.
+
+To fix:
+
+1. In **Services → Unbound DNS → Advanced**, add your domain to **Private Domains**, then **Save** and **Apply**. A listed domain covers all its subdomains, so `yourname.duckdns.org` also covers `media.yourname.duckdns.org` and the rest.
+2. On the computer, clear the DNS cache (`ipconfig /flushdns` on Windows), then fully quit and reopen the browser. Browsers remember failed lookups for a while.
+
+List only names you control. Never add a shared parent such as `duckdns.org`: that would let anyone's name under it point into your network. Leave the rebind check itself turned on.
+
+Alternative: to have devices at home reach the service directly, even with Tailscale off, add a host override in **Services → Unbound DNS → Overrides** that points the name at the server's LAN address. A host of `*` creates a wildcard entry for the domain. Certificates keep working, because the name doesn't change.
+
 ## Locked out, or forgot the password
 
 The console with a keyboard and screen is your way back in, which is why this guide keeps them handy.
